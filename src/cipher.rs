@@ -20,6 +20,9 @@ impl fmt::Debug for Cipher {
 
 impl Cipher {
     /// Derives the encryption and authentication keys from the master key.
+    ///
+    /// The key must be uniformly random, see [`generate_key`](crate::generate_key). It is not
+    /// stretched, so never pass a password or another low-entropy value.
     #[must_use]
     pub fn new(key: &[u8; KEY_LEN]) -> Self {
         Self {

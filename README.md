@@ -36,6 +36,7 @@ The executable specification is `encrypt()` in [`tools/gen_vectors.py`](tools/ge
 ## Security notes
 
 - **Nonce:** random 256 bits, collisions are negligible. The construction does not resist nonce misuse: with `hazmat`, reusing a nonce under one key reveals the XOR of both plaintexts.
+- **Master key:** must be uniformly random, for example from `generate_key`. `Cipher::new` accepts any 32 bytes and does no key stretching, so never pass a password or another low-entropy value. Derive the key with a password-hashing function such as Argon2 first.
 - **Key commitment:** the 256-bit tag makes it infeasible (about 2^128 work) to craft a message that verifies under two different keys.
 - **Wiping:** keys, hashers and keystream buffers are zeroized, best effort only. Rust may leave copies when values move, and the decrypted plaintext is returned to the caller unwiped.
 - **Not hidden:** the message length. **Not supported:** streaming, the whole message must be in memory.
