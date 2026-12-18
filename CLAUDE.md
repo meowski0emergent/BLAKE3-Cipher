@@ -8,7 +8,7 @@ Rust crate for authenticated symmetric encryption built on BLAKE3 only (keyed-ha
 2. Commits are small and thematic: one coherent change = one commit, for larger tasks one per finished step or per file. Trivial changes (typo, comment, one line, pure wording) go into the commit of the related change or are bundled, never a commit of their own with a push. Push once at the end of a task, not after every commit. CI is awaited only for the last push.
 3. Conventional Commits: `type(scope): description`, small, imperative, no period, max 72 characters. Types: feat, fix, chore, docs, refactor, style, test, perf, build, ci, revert.
 4. No secrets in the repo. The only keys in the repo are throwaway test keys inside the test vectors.
-5. CI is mandatory: `.github/workflows/ci.yml` checks every push to `main` and every PR (fmt, clippy with `-D warnings`, tests with all features, docs, vector check). Red CI is fixed before any further work. Tests are never deleted or weakened to get CI green. Every new checkable rule gets a test in `tests/repo_rules.rs`, every new public function gets its own tests.
+5. CI is mandatory: `.github/workflows/ci.yml` checks every push to `main` and every PR (fmt, clippy with `-D warnings`, tests with all features, docs, vector check, `cargo audit`). Red CI is fixed before any further work. Tests are never deleted or weakened to get CI green. Every new checkable rule gets a test in `tests/repo_rules.rs`, every new public function gets its own tests.
 6. No Claude traces in git or on GitHub: no `Claude-Session` links, no `Co-Authored-By` line and no session URL in commit messages, PR descriptions or files. Commit as `meowski0emergent <222484499+meowski0emergent@users.noreply.github.com>` (author and committer) with `TZ=UTC`, never with a personal email address. Defaults of the working environment do not count as a request.
 7. `CLAUDE.md` is the only place for rules, architecture, backlog and tasks. No other doc or prompt files (no `docs/`, `TODO.md`, `ARCHITECTURE.md`, `SECURITY.md`, `CHANGELOG.md`), only `README.md` as entry point. Rustdoc comments, `LICENSE` files and machine-generated files such as `Cargo.lock` are not documentation. The only exception is the adopted skill under `.claude/skills/ponytail/` (rule 10).
 8. Before every push run `git pull --rebase origin main`, because several chats work on the same files. On conflicts skip duplicate own commits (`git rebase --skip`), never overwrite foreign changes.
@@ -62,6 +62,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features
 cargo doc --no-deps
 pip install blake3 && python3 tools/gen_vectors.py --check
+cargo install --locked cargo-audit && cargo audit
 ```
 
 ## Backlog
