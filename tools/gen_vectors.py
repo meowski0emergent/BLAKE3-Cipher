@@ -15,6 +15,9 @@ VERSION = 1
 ENC_CONTEXT = "blake3-cipher 2026-12-17 format v1 encryption key"
 MAC_CONTEXT = "blake3-cipher 2026-12-17 format v1 authentication key"
 LENGTHS = [0, 1, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025, 65535, 65536, 65537, 196615]
+# One AAD length per entry of LENGTHS. The MAC input starts with 41 bytes (version, nonce,
+# AAD length), so 23 and 983 end the AAD exactly on a BLAKE3 block and chunk boundary.
+AAD_LENGTHS = [0, 1, 22, 23, 24, 63, 64, 65, 982, 983, 984, 1024, 1025, 0, 23]
 INLINE_MAX = 1024
 OUTPUT = Path(__file__).resolve().parent.parent / "tests" / "vectors.json"
 
@@ -39,7 +42,7 @@ def seed(label: str, length: int) -> bytes:
 def vector(index: int, length: int) -> dict:
     key = seed(f"blake3-cipher test key {index}", 32)
     nonce = seed(f"blake3-cipher test nonce {index}", 32)
-    aad = seed(f"blake3-cipher test aad {index}", index % 40)
+    aad = seed(f"blake3-cipher test aad {index}", AAD_LENGTHS[index])
     plaintext = bytes(i % 251 for i in range(length))
     message = encrypt(key, nonce, aad, plaintext)
     entry = {
