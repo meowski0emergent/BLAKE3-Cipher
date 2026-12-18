@@ -3,9 +3,17 @@
 use std::path::Path;
 use std::process::Command;
 
+// Source tarballs and the published crate have no `.git`, nothing to check there.
+fn has_git() -> bool {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(".git").exists()
+}
+
 // Rule 7: CLAUDE.md and README.md are the only documentation files.
 #[test]
 fn only_readme_and_claude_md_are_docs() {
+    if !has_git() {
+        return;
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let tracked = Command::new("git")
         .arg("ls-files")
@@ -29,6 +37,9 @@ fn only_readme_and_claude_md_are_docs() {
 // Rule 6: no session links or Claude trailers in files or commit messages.
 #[test]
 fn no_claude_links_or_trailers() {
+    if !has_git() {
+        return;
+    }
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
