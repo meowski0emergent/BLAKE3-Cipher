@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent reference implementation of blake3-cipher format v1 and generator for
+"""Independent reference implementation of blake3-cipher format v2 and generator for
 tests/vectors.json. Uses the official `blake3` package, shares no code with the Rust crate.
 
 Usage: gen_vectors.py          rewrite tests/vectors.json
@@ -11,9 +11,8 @@ from pathlib import Path
 
 import blake3
 
-VERSION = 1
-ENC_CONTEXT = "blake3-cipher 2026-12-17 format v1 encryption key"
-MAC_CONTEXT = "blake3-cipher 2026-12-17 format v1 authentication key"
+VERSION = 2
+CONTEXT = "blake3-cipher 2026-12-19 format v2 subkeys"
 LENGTHS = [0, 1, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025, 65535, 65536, 65537, 196615]
 # One AAD length per entry of LENGTHS. The MAC input starts with 41 bytes (version, nonce,
 # AAD length), so 23 and 983 end the AAD exactly on a BLAKE3 block and chunk boundary.
@@ -23,8 +22,8 @@ OUTPUT = Path(__file__).resolve().parent.parent / "tests" / "vectors.json"
 
 
 def encrypt(key: bytes, nonce: bytes, aad: bytes, plaintext: bytes) -> bytes:
-    enc_key = blake3.blake3(key, derive_key_context=ENC_CONTEXT).digest()
-    mac_key = blake3.blake3(key, derive_key_context=MAC_CONTEXT).digest()
+    subkeys = blake3.blake3(key, derive_key_context=CONTEXT).digest(length=64)
+    enc_key, mac_key = subkeys[:32], subkeys[32:]
     stream = blake3.blake3(nonce, key=enc_key).digest(length=len(plaintext))
     n = len(plaintext)
     ciphertext = (int.from_bytes(plaintext, "big") ^ int.from_bytes(stream, "big")).to_bytes(n, "big")

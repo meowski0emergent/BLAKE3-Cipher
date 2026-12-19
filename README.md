@@ -26,7 +26,7 @@ assert_eq!(plaintext, b"attack at dawn");
 message = version (1 byte) | nonce (32) | ciphertext | tag (32)       overhead: 65 bytes
 ```
 
-- Two keys are derived from the master key with BLAKE3 `derive_key` (separate context strings).
+- Two keys are derived from the master key: the two halves of one 64-byte BLAKE3 `derive_key` output.
 - Keystream: BLAKE3 keyed hash of the nonce, extended with the XOF to the plaintext length.
 - Tag: BLAKE3 keyed hash over version, nonce, associated-data length (8 bytes, big endian), associated data and ciphertext.
 - Decryption verifies the tag in constant time before it produces any plaintext.

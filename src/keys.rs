@@ -1,15 +1,17 @@
 //! Master key generation and subkey derivation.
 
+use std::sync::OnceLock;
+
 use blake3::Hasher;
-use zeroize::{Zeroize, Zeroizing};
+use blake3::hazmat::{ContextKey, HasherExt, hash_derive_key_context};
+use zeroize::Zeroizing;
 
 use crate::{Error, random};
 
 /// Length of the master key in bytes.
 pub const KEY_LEN: usize = 32;
 
-const ENCRYPTION_CONTEXT: &str = "blake3-cipher 2026-12-17 format v1 encryption key";
-const AUTHENTICATION_CONTEXT: &str = "blake3-cipher 2026-12-17 format v1 authentication key";
+const CONTEXT: &str = "blake3-cipher 2026-12-19 format v2 subkeys";
 
 /// Generates a random master key.
 ///
@@ -28,21 +30,27 @@ pub(crate) struct Subkeys {
 }
 
 impl Subkeys {
+    /// Both keys are the two halves of one 64-byte `derive_key` output, so this costs a single
+    /// compression for the master key.
     pub(crate) fn derive(master: &[u8; KEY_LEN]) -> Self {
-        Self {
-            encryption: derive(ENCRYPTION_CONTEXT, master),
-            authentication: derive(AUTHENTICATION_CONTEXT, master),
-        }
-    }
-}
+        // The context key depends only on the constant context string, so hash that once.
+        static CONTEXT_KEY: OnceLock<ContextKey> = OnceLock::new();
+        let context_key = CONTEXT_KEY.get_or_init(|| hash_derive_key_context(CONTEXT));
 
-fn derive(context: &str, master: &[u8; KEY_LEN]) -> Zeroizing<[u8; KEY_LEN]> {
-    let mut hasher = Zeroizing::new(Hasher::new_derive_key(context));
-    hasher.update(master);
-    let mut hash = hasher.finalize();
-    let subkey = Zeroizing::new(*hash.as_bytes());
-    hash.zeroize();
-    subkey
+        let mut hasher = Zeroizing::new(Hasher::new_from_context_key(context_key));
+        hasher.update(master);
+        let mut output = Zeroizing::new(hasher.finalize_xof());
+        let mut keys = Zeroizing::new([0u8; 2 * KEY_LEN]);
+        output.fill(keys.as_mut());
+
+        let mut subkeys = Self {
+            encryption: Zeroizing::new([0; KEY_LEN]),
+            authentication: Zeroizing::new([0; KEY_LEN]),
+        };
+        subkeys.encryption.copy_from_slice(&keys[..KEY_LEN]);
+        subkeys.authentication.copy_from_slice(&keys[KEY_LEN..]);
+        subkeys
+    }
 }
 
 #[cfg(test)]

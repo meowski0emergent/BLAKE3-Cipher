@@ -14,7 +14,7 @@ fn field<const N: usize>(vector: &Value, name: &str) -> [u8; N] {
 #[test]
 fn matches_reference_vectors() {
     let data: Value = serde_json::from_str(include_str!("vectors.json")).unwrap();
-    assert_eq!(data["format_version"], 1);
+    assert_eq!(data["format_version"], 2);
     let vectors = data["vectors"].as_array().unwrap();
     assert!(vectors.len() >= 10);
 

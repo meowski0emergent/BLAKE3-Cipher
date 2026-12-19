@@ -1,4 +1,4 @@
-//! Wire format v1: `version (1) | nonce (32) | ciphertext | tag (32)`.
+//! Wire format v2: `version (1) | nonce (32) | ciphertext | tag (32)`.
 
 use crate::Error;
 
@@ -10,7 +10,7 @@ pub const TAG_LEN: usize = 32;
 pub const OVERHEAD: usize = HEADER_LEN + TAG_LEN;
 
 /// Format version, the first byte of every message.
-pub(crate) const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 2;
 /// Length of the version byte plus the nonce.
 pub(crate) const HEADER_LEN: usize = 1 + NONCE_LEN;
 

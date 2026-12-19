@@ -40,16 +40,17 @@ tools/gen_vectors.py   independent reference implementation, `--check` verifies 
 .claude/skills/ponytail/   Ponytail skill (rule 10): SKILL.md, LICENSE
 ```
 
-## Format v1
+## Format v2
 
 ```
-enc_key = BLAKE3.derive_key("blake3-cipher 2026-12-17 format v1 encryption key", key)
-mac_key = BLAKE3.derive_key("blake3-cipher 2026-12-17 format v1 authentication key", key)
+subkeys = BLAKE3.derive_key("blake3-cipher 2026-12-19 format v2 subkeys", key) as XOF, 64 bytes
+enc_key = subkeys[0..32]
+mac_key = subkeys[32..64]
 nonce   = 32 random bytes
 stream  = BLAKE3.keyed_hash(enc_key, nonce) as XOF
 ct      = plaintext XOR stream
-tag     = BLAKE3.keyed_hash(mac_key, 0x01 | nonce | u64_be(len(aad)) | aad | ct)
-message = 0x01 | nonce | ct | tag        (overhead 65 bytes)
+tag     = BLAKE3.keyed_hash(mac_key, 0x02 | nonce | u64_be(len(aad)) | aad | ct)
+message = 0x02 | nonce | ct | tag        (overhead 65 bytes)
 ```
 
 Decryption verifies the tag in constant time before any plaintext is produced. A change to this format needs a new version byte and new context strings.
