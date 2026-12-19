@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 use crate::{KEY_LEN, NONCE_LEN};
 
 // Large enough for BLAKE3's SIMD parallelism, small enough to stay in cache.
-const CHUNK_LEN: usize = 64 * 1024;
+const CHUNK_LEN: usize = 256 * 1024;
 
 /// XORs `input` with the keystream of (`key`, `nonce`) into `output`, which must be as long as
 /// `input`, and hands each finished chunk of `output` to `emit`.

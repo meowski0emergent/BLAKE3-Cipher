@@ -2,7 +2,7 @@
 
 use blake3_cipher::{Cipher, Error, KEY_LEN, NONCE_LEN, OVERHEAD, generate_key};
 
-const CHUNK_LEN: usize = 64 * 1024;
+const CHUNK_LEN: usize = 256 * 1024;
 
 fn cipher() -> Cipher {
     Cipher::new(&[7; KEY_LEN])
