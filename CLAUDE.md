@@ -19,14 +19,14 @@ Rust crate for authenticated symmetric encryption built on BLAKE3 only (keyed-ha
 ## Architecture
 
 ```
-Cargo.toml             crate `blake3-cipher`, feature `hazmat` (Cargo.lock is committed)
+Cargo.toml             crate `blake3-cipher`, features `hazmat` and `rayon` (Cargo.lock is committed)
 LICENSE-MIT, LICENSE-APACHE   dual license
 README.md              usage, format, security notes, performance
 src/lib.rs             crate docs and public re-exports only, no logic
 src/cipher.rs          Cipher: composes the modules below (Encrypt-then-MAC)
 src/format.rs          wire format: lengths, version, parsing
 src/keys.rs            KEY_LEN, generate_key, subkey derivation
-src/keystream.rs       BLAKE3 XOF stream cipher
+src/keystream.rs       BLAKE3 XOF stream cipher, parallel variant for large messages (`rayon`)
 src/mac.rs             keyed-BLAKE3 tag and constant-time verification
 src/error.rs           Error
 src/random.rs          the only access to the OS random generator

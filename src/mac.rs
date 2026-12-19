@@ -24,6 +24,11 @@ impl Mac {
         self.0.update(ciphertext);
     }
 
+    #[cfg(feature = "rayon")]
+    pub(crate) fn update_rayon(&mut self, ciphertext: &[u8]) {
+        self.0.update_rayon(ciphertext);
+    }
+
     pub(crate) fn tag(self) -> [u8; TAG_LEN] {
         *self.0.finalize().as_bytes()
     }
@@ -64,5 +69,16 @@ mod tests {
         assert_eq!(mac().verify(&tag), Ok(()));
         tag[TAG_LEN - 1] ^= 1;
         assert_eq!(mac().verify(&tag), Err(Error::Authentication));
+    }
+
+    #[cfg(feature = "rayon")]
+    #[test]
+    fn rayon_tag_equals_sequential_tag() {
+        let ciphertext: Vec<u8> = (0..=250).cycle().take(3 * 256 * 1024 + 7).collect();
+        let mut parallel = Mac::new(&[7; KEY_LEN], &[1; NONCE_LEN], b"aad");
+        parallel.update_rayon(&ciphertext);
+        let mut sequential = Mac::new(&[7; KEY_LEN], &[1; NONCE_LEN], b"aad");
+        sequential.update(&ciphertext);
+        assert_eq!(parallel.tag(), sequential.tag());
     }
 }

@@ -39,6 +39,30 @@ fn roundtrip_across_chunk_boundaries() {
     }
 }
 
+// Large enough for the `rayon` feature to take its parallel path.
+#[test]
+fn large_message_roundtrip_and_tamper() {
+    let cipher = cipher();
+    let plaintext: Vec<u8> = (0..=250).cycle().take(2 * 1024 * 1024 + 7).collect();
+    let message = cipher.encrypt(&plaintext, b"aad").unwrap();
+    assert_eq!(cipher.decrypt(&message, b"aad").unwrap(), plaintext);
+    for position in [
+        1,
+        OVERHEAD,
+        message.len() / 2,
+        message.len() - 33,
+        message.len() - 1,
+    ] {
+        let mut modified = message.clone();
+        modified[position] ^= 1;
+        assert_eq!(
+            cipher.decrypt(&modified, b"aad"),
+            Err(Error::Authentication),
+            "byte {position}"
+        );
+    }
+}
+
 #[test]
 fn generated_key_works() {
     let cipher = Cipher::new(&generate_key().unwrap());
