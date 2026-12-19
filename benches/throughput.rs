@@ -1,4 +1,5 @@
-//! Single-threaded encrypt and decrypt speed compared with established AEADs.
+//! Encrypt and decrypt speed compared with established AEADs, single-threaded unless
+//! `--features rayon` lets BLAKE3-Cipher use several threads from 1 MiB on.
 //!
 //! `cargo bench` prints a table. Without AVX-512: `cargo bench --features blake3/no_avx512`.
 

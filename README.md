@@ -18,7 +18,7 @@ assert_eq!(plaintext, b"attack at dawn");
 # Ok::<(), blake3_cipher::Error>(())
 ```
 
-`encrypt` always draws a fresh random 256-bit nonce from the operating system, there is no way to pass one in. The feature `hazmat` adds `encrypt_with_nonce` for test vectors only.
+`encrypt` always draws a fresh random 256-bit nonce from the operating system, there is no way to pass one in. The feature `hazmat` adds `encrypt_with_nonce` for test vectors only. The feature `rayon` processes messages of 1 MiB or more on several threads, the output is byte-identical to the sequential path (see [Performance](#multithreading-feature-rayon)).
 
 ## Format
 
@@ -38,7 +38,7 @@ The executable specification is `encrypt()` in [`tools/gen_vectors.py`](tools/ge
 - **Nonce:** random 256 bits, collisions are negligible. The construction does not resist nonce misuse: with `hazmat`, reusing a nonce under one key reveals the XOR of both plaintexts.
 - **Master key:** must be uniformly random, for example from `generate_key`. `Cipher::new` accepts any 32 bytes and does no key stretching, so never pass a password or another low-entropy value. Derive the key with a password-hashing function such as Argon2 first.
 - **Key commitment:** the 256-bit tag makes it infeasible (about 2^128 work) to craft a message that verifies under two different keys.
-- **Wiping:** keys, hashers and keystream buffers are zeroized, best effort only. Rust may leave copies when values move, and the decrypted plaintext is returned to the caller unwiped.
+- **Wiping:** keys, hashers and keystream buffers are zeroized, best effort only. Rust may leave copies when values move, BLAKE3 does not wipe the temporaries of its hashing functions, with `rayon` such copies can also remain on the stacks of the worker threads, and the decrypted plaintext is returned to the caller unwiped.
 - **Not hidden:** the message length. **Not supported:** streaming, the whole message must be in memory.
 - BLAKE3 uses 7 rounds of its compression function. Its designers consider that sufficient, but keyed XOF use as a stream cipher has had far less scrutiny than ChaCha20.
 
@@ -84,6 +84,29 @@ Measured with `benches/throughput.rs`.
 - About 280 ns of the 740 ns for a 48 byte encrypt here is the random nonce (with a fixed nonce it took 460 ns). That is why `blake3_aead` is faster for tiny messages.
 - For large messages this crate is about 3.4 times faster with AVX-512 and about 1.6 times faster without it. At 1 KiB it is about 1.2 times faster when encrypting and 1.4 times when decrypting with AVX-512, and about equal without it.
 - ARM and AVX2-only x86 have not been measured.
+
+### Multithreading (feature `rayon`)
+
+Throughput in MB/s, encrypt / decrypt, higher is better. These numbers come from a different machine than the tables above and are only comparable with each other. Messages below 1 MiB take the sequential path, so the 256 KiB row is the same code in both columns.
+
+Test conditions:
+
+- **CPU:** AMD EPYC-Milan Processor as reported by the OS, 6 logical CPUs, AVX2, no AVX-512. The keystream is therefore not generated in SIMD parallel, which is why one thread is slower than on the AVX-512 machine above.
+- **System:** Ubuntu 22, rustc 1.100.1 (20ddd0171 2026-11-25), `cargo build --release`, no `RUSTFLAGS`, `blake3` 1.8.9 and `rayon` 1.12.0 from `Cargo.lock`. Measured on 2026-12-19.
+- **Method:** median of 7 samples of 200 ms per case, mean of 3 rounds with both builds taken alternately. `rayon` used all 6 threads of the global pool.
+
+| Size | 1 thread | `rayon`, 6 threads |
+|---|---|---|
+| 256 KiB | 699 / 699 | 700 / 702 |
+| 1 MiB | 698 / 704 | 1501 / 1744 |
+| 4 MiB | 695 / 705 | 2334 / 2665 |
+| 16 MiB | 680 / 672 | 2766 / 3192 |
+| 64 MiB | 538 / 540 | 2451 / 2530 |
+
+- The speedup is about 2x at 1 MiB and 4x to 5x from 16 MiB on.
+- The threshold of 1 MiB is a first choice, smaller sizes were not measured with `rayon`.
+- This speeds up one large message. With many requests at once the cores are busy anyway, that case was not measured.
+- To compare on your own hardware, run `cargo bench --features rayon`.
 
 ## Development
 
