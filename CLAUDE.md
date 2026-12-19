@@ -70,6 +70,6 @@ cargo install --locked cargo-audit && cargo audit
 
 - Fuzz target for decryption (cargo-fuzz)
 - Declare and test an MSRV
-- Benchmarks against the established AEADs on ARM and on AVX2-only x86 (the XOF keystream is only parallel with AVX-512, this crate alone is measured on AVX2-only x86 in the README)
+- Benchmarks on ARM (AVX2-only x86 is measured in the README, the XOF keystream is only parallel with AVX-512)
 - Independent cryptographic review before recommending production use
 - CI on macOS and Windows

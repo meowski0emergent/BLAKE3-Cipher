@@ -44,66 +44,38 @@ The executable specification is `encrypt()` in [`tools/gen_vectors.py`](tools/ge
 
 ## Performance
 
-Throughput in MB/s, encrypt / decrypt, higher is better. All numbers were measured on 2026-12-19 on the same machine, so they are comparable with each other. They come from a shared cloud VM and are indicative only, measure on your own hardware with `cargo bench`.
+Throughput in MB/s, encrypt / decrypt, higher is better. All numbers come from one machine and one measurement run on 2026-12-19, so they are comparable with each other. They are indicative only, measure on your own hardware with `cargo bench`.
 
 ### Test conditions
 
-- **CPU:** Intel Xeon (reported as `Intel(R) Xeon(R) Processor`, family 6, model 207, stepping 2, nominal 2.10 GHz), KVM guest, 2 vCPUs with 1 thread per core, L1d 96 KiB and L2 4 MiB (2 instances), L3 260 MiB (1 instance, shared host cache). Instruction sets seen by the guest: AVX2, AVX-512 (F, DQ, CD, BW, VL, IFMA, VBMI, VBMI2, VNNI, BITALG, VPOPCNTDQ, BF16, FP16), AES-NI, VAES, PCLMULQDQ, SHA-NI. The actual clock speed is not exposed to the guest.
-- **System:** Ubuntu 24.04.5, Linux 6.18.44, 7.8 GiB RAM.
-- **Toolchain:** rustc 1.97.0 (2d8144b78, 2026-07-07), `cargo bench` default release profile, no `RUSTFLAGS`, no `target-cpu=native`.
-- **Crates:** `blake3` 1.8.9, `chacha20poly1305` 0.10.1, `aes-gcm` 0.10.3, all from `Cargo.lock`.
-- **Method:** one thread, two runs per case taken alternately, mean of the two. Runs of the same case differed by 10 % or less (shared VM).
-- **No AVX-512:** `--features blake3/no_avx512` removes the AVX-512 code paths of BLAKE3. The other crates are not affected by it.
+- **CPU:** AMD EPYC-Milan Processor as reported by the OS, 6 logical CPUs, AVX2, no AVX-512.
+- **System:** Ubuntu 22 (OpenSSL 3.0.2), rustc 1.100.1 (20ddd0171 2026-11-25), `cargo build --release`, no `RUSTFLAGS`, no `target-cpu=native`.
+- **Crates:** `blake3` 1.8.9 and `rayon` 1.12.0 as in `Cargo.lock`. The comparison program is separate from this repo and not pinned: `chacha20poly1305` 0.10, `aes-gcm` 0.10 and `aes-gcm-siv` 0.11 at the versions cargo resolved on that day, `blake3_aead` at commit `ee74776`.
+- **Method:** one benchmark program for all algorithms, median of 7 samples per case (50 ms below 1 MiB, 200 ms from 1 MiB), mean of 3 rounds. Plaintext is constant bytes, the associated data is empty. Every encryption draws a fresh random nonce: 256 bits for this crate and `blake3_aead`, the native size for the RustCrypto AEADs.
+- **Threads:** one thread everywhere except the `rayon` column, which used all 6 threads of the global pool.
 
-### Against ChaCha20-Poly1305 and AES-256-GCM
+### Comparison
 
-Measured with `benches/throughput.rs`.
+| Size | BLAKE3-Cipher | BLAKE3-Cipher, `rayon` | `blake3_aead` | XChaCha20-Poly1305 | ChaCha20-Poly1305 | AES-256-GCM | AES-256-GCM-SIV |
+|---|---|---|---|---|---|---|---|
+| 64 B | 77 / 132 | 76 / 132 | 95 / 189 | 39 / 51 | 40 / 52 | 138 / 491 | 99 / 202 |
+| 256 B | 189 / 255 | 191 / 259 | 204 / 285 | 150 / 193 | 153 / 200 | 431 / 972 | 327 / 576 |
+| 1 KiB | 289 / 321 | 298 / 330 | 293 / 332 | 454 / 546 | 466 / 563 | 915 / 1317 | 792 / 1085 |
+| 4 KiB | 399 / 414 | 400 / 415 | 339 / 348 | 913 / 994 | 924 / 1002 | 1282 / 1453 | 1228 / 1352 |
+| 64 KiB | 669 / 669 | 666 / 670 | 353 / 353 | 1306 / 1317 | 1324 / 1335 | 1471 / 1488 | 1469 / 1480 |
+| 1 MiB | 701 / 702 | 1612 / 1812 | 351 / 352 | 1347 / 1346 | 1347 / 1348 | 1460 / 1464 | 1444 / 1442 |
+| 16 MiB | 678 / 671 | 2798 / 3258 | 347 / 345 | 1318 / 1310 | 1318 / 1316 | 1422 / 1426 | 1430 / 1431 |
+| 64 MiB | 539 / 540 | 2535 / 2587 | 302 / 303 | 839 / 839 | 825 / 835 | 884 / 896 | 889 / 896 |
 
-| Size | BLAKE3-Cipher | BLAKE3-Cipher, no AVX-512 | XChaCha20-Poly1305 | ChaCha20-Poly1305 | AES-256-GCM |
-|---|---|---|---|---|---|
-| 64 B | 82 / 128 | 77 / 119 | 31 / 36 | 33 / 39 | 146 / 448 |
-| 1 KiB | 564 / 656 | 340 / 386 | 362 / 422 | 386 / 445 | 880 / 1182 |
-| 1 MiB | 2181 / 2362 | 712 / 718 | 1210 / 1202 | 1204 / 1196 | 1222 / 1256 |
-| 16 MiB | 1770 / 2168 | 615 / 628 | 974 / 1052 | 1003 / 1062 | 1104 / 1082 |
-
-- BLAKE3 generates the keystream in parallel only with AVX-512. Without it the cipher is slower than both ChaCha20 variants from 1 KiB on.
-- AES-256-GCM is faster than this crate for messages up to 1 KiB, even with AVX-512.
-- The RustCrypto crates are not the fastest implementations. `openssl speed` (OpenSSL 3.0.13) on the same machine reached about 12.7 GB/s for AES-256-GCM and 3.5 GB/s for ChaCha20-Poly1305 with 1 MiB blocks, both well ahead of this crate.
-
-### Against `blake3_aead`
-
-[`oconnor663/blake3_aead`](https://github.com/oconnor663/blake3_aead) (commit `ee74776`, 2026-06-21) is an experimental BLAKE3 AEAD by a BLAKE3 author. Its own benchmark file `rust/benches/bench.rs` was used unchanged: random input at random page offsets, with sizes of 48 B, 1 KiB and 16 KiB. Only the cipher calls were replaced by this crate's API. It needs nightly, so it ran on stable with `RUSTC_BOOTSTRAP=1`. Both sides used `blake3` 1.8.9.
-
-| Size | BLAKE3-Cipher | `blake3_aead` | BLAKE3-Cipher, no AVX-512 | `blake3_aead`, no AVX-512 |
-|---|---|---|---|---|
-| 48 B | 64 / 102 | 283 / 280 | 62 / 95 | 232 / 234 |
-| 1 KiB | 572 / 682 | 477 / 478 | 354 / 392 | 383 / 386 |
-| 16 KiB | 1688 / 1758 | 498 / 499 | 654 / 668 | 406 / 404 |
-
-- The two are different constructions and not equal in what they do. This crate has a 65 byte overhead (32 byte tag), draws a random 256-bit nonce per message and verifies before decrypting. `blake3_aead` has a 16 byte overhead (16 byte tag), takes the nonce from the caller (the benchmark passes an empty one and an empty AAD) and its author calls its helpers low-efficiency placeholders.
-- About 280 ns of the 740 ns for a 48 byte encrypt here is the random nonce (with a fixed nonce it took 460 ns). That is why `blake3_aead` is faster for tiny messages.
-- For large messages this crate is about 3.4 times faster with AVX-512 and about 1.6 times faster without it. At 1 KiB it is about 1.2 times faster when encrypting and 1.4 times when decrypting with AVX-512, and about equal without it.
-- ARM and AVX2-only x86 have not been measured.
+- **One thread:** this crate is faster than both ChaCha20 variants up to 256 B and slower from 1 KiB on, at 64 KiB it reaches about half of their speed. AES-256-GCM and AES-256-GCM-SIV are faster at every size measured. The keystream is generated in SIMD parallel only with AVX-512, which this CPU does not have.
+- **Against `blake3_aead`** ([`oconnor663/blake3_aead`](https://github.com/oconnor663/blake3_aead), an experimental BLAKE3 AEAD): it is faster at 64 B and 256 B, about equal at 1 KiB, and this crate is about 1.2 times faster at 4 KiB and about 1.8 to 2.0 times faster from 64 KiB on. The two are different constructions. This crate has a 65 byte overhead (32 byte tag), draws a random 256-bit nonce per message and verifies before decrypting. `blake3_aead` has a 16 byte overhead (16 byte tag), takes the nonce from the caller and its author calls its helpers low-efficiency placeholders.
+- **OpenSSL as reference:** the RustCrypto crates are not the fastest implementations. `openssl speed` (OpenSSL 3.0.2, one process, no nonce generation) reached about 5.4 GB/s for AES-256-GCM with 1 KiB blocks and 6.0 GB/s with 1 MiB blocks, and about 2.4 GB/s for ChaCha20-Poly1305 with both. Even with 6 threads this crate stays below OpenSSL's AES-256-GCM on one thread, and it exceeds OpenSSL's ChaCha20-Poly1305 on one thread only from 16 MiB on.
+- ARM has not been measured.
 
 ### Multithreading (feature `rayon`)
 
-Throughput in MB/s, encrypt / decrypt, higher is better. These numbers come from a different machine than the tables above and are only comparable with each other. Messages below 1 MiB take the sequential path, so the 256 KiB row is the same code in both columns.
+Messages of 1 MiB or more are processed on several threads, smaller ones take the sequential path, so the two columns are the same code below 1 MiB. With 6 threads the speedup over one thread is about 2.3 to 2.6 times at 1 MiB, about 4.1 to 4.9 times at 16 MiB and about 4.7 times at 64 MiB.
 
-Test conditions:
-
-- **CPU:** AMD EPYC-Milan Processor as reported by the OS, 6 logical CPUs, AVX2, no AVX-512. The keystream is therefore not generated in SIMD parallel, which is why one thread is slower than on the AVX-512 machine above.
-- **System:** Ubuntu 22, rustc 1.100.1 (20ddd0171 2026-11-25), `cargo build --release`, no `RUSTFLAGS`, `blake3` 1.8.9 and `rayon` 1.12.0 from `Cargo.lock`. Measured on 2026-12-19.
-- **Method:** median of 7 samples of 200 ms per case, mean of 3 rounds with both builds taken alternately. `rayon` used all 6 threads of the global pool.
-
-| Size | 1 thread | `rayon`, 6 threads |
-|---|---|---|
-| 256 KiB | 699 / 699 | 700 / 702 |
-| 1 MiB | 698 / 704 | 1501 / 1744 |
-| 4 MiB | 695 / 705 | 2334 / 2665 |
-| 16 MiB | 680 / 672 | 2766 / 3192 |
-| 64 MiB | 538 / 540 | 2451 / 2530 |
-
-- The speedup is about 2x at 1 MiB and 4x to 5x from 16 MiB on.
 - The threshold of 1 MiB is a first choice, smaller sizes were not measured with `rayon`.
 - This speeds up one large message. With many requests at once the cores are busy anyway, that case was not measured.
 - To compare on your own hardware, run `cargo bench --features rayon`.
