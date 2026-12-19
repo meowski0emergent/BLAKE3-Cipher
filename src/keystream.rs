@@ -8,19 +8,22 @@ use crate::{KEY_LEN, NONCE_LEN};
 // Large enough for BLAKE3's SIMD parallelism, small enough to stay in cache.
 const CHUNK_LEN: usize = 64 * 1024;
 
-/// XORs `input` with the keystream of (`key`, `nonce`) and hands each result chunk to `emit`.
+/// XORs `input` with the keystream of (`key`, `nonce`) into `output`, which must be as long as
+/// `input`, and hands each finished chunk of `output` to `emit`.
+///
+/// The keystream is generated straight into `output`, so no copy of it outlives this call.
 pub(crate) fn apply(
     key: &[u8; KEY_LEN],
     nonce: &[u8; NONCE_LEN],
     input: &[u8],
+    output: &mut [u8],
     mut emit: impl FnMut(&[u8]),
 ) {
+    assert_eq!(input.len(), output.len());
     let mut hasher = Zeroizing::new(Hasher::new_keyed(key));
     hasher.update(nonce);
     let mut stream = Zeroizing::new(hasher.finalize_xof());
-    let mut buffer = Zeroizing::new(vec![0u8; input.len().min(CHUNK_LEN)]);
-    for chunk in input.chunks(CHUNK_LEN) {
-        let out = &mut buffer[..chunk.len()];
+    for (chunk, out) in input.chunks(CHUNK_LEN).zip(output.chunks_mut(CHUNK_LEN)) {
         stream.fill(out);
         out.iter_mut()
             .zip(chunk)
@@ -40,10 +43,12 @@ mod tests {
         let nonce = [9; NONCE_LEN];
         let len = 3 * CHUNK_LEN + 7;
 
-        let mut actual = Vec::new();
-        apply(&key, &nonce, &vec![0; len], |chunk| {
-            actual.extend_from_slice(chunk);
+        let mut actual = vec![0; len];
+        let mut emitted = Vec::new();
+        apply(&key, &nonce, &vec![0; len], &mut actual, |chunk| {
+            emitted.extend_from_slice(chunk);
         });
+        assert_eq!(emitted, actual);
 
         let mut expected = vec![0; len];
         Hasher::new_keyed(&key)

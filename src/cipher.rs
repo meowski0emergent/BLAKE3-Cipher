@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use crate::format::{Frame, VERSION};
+use crate::format::{Frame, HEADER_LEN, VERSION};
 use crate::keys::Subkeys;
 use crate::mac::Mac;
 use crate::{Error, KEY_LEN, NONCE_LEN, OVERHEAD, keystream, random};
@@ -66,27 +66,32 @@ impl Cipher {
         mac.update(frame.ciphertext);
         mac.verify(frame.tag)?;
 
-        let mut plaintext = Vec::with_capacity(frame.ciphertext.len());
+        let mut plaintext = vec![0; frame.ciphertext.len()];
         keystream::apply(
             &self.subkeys.encryption,
             frame.nonce,
             frame.ciphertext,
-            |chunk| plaintext.extend_from_slice(chunk),
+            &mut plaintext,
+            |_| {},
         );
         Ok(plaintext)
     }
 
     fn seal(&self, nonce: &[u8; NONCE_LEN], plaintext: &[u8], aad: &[u8]) -> Vec<u8> {
-        let mut message = Vec::with_capacity(plaintext.len() + OVERHEAD);
-        message.push(VERSION);
-        message.extend_from_slice(nonce);
+        let mut message = vec![0; plaintext.len() + OVERHEAD];
+        message[0] = VERSION;
+        message[1..HEADER_LEN].copy_from_slice(nonce);
+        let (ciphertext, tag) = message[HEADER_LEN..].split_at_mut(plaintext.len());
 
         let mut mac = Mac::new(&self.subkeys.authentication, nonce, aad);
-        keystream::apply(&self.subkeys.encryption, nonce, plaintext, |chunk| {
-            mac.update(chunk);
-            message.extend_from_slice(chunk);
-        });
-        message.extend_from_slice(&mac.tag());
+        keystream::apply(
+            &self.subkeys.encryption,
+            nonce,
+            plaintext,
+            ciphertext,
+            |chunk| mac.update(chunk),
+        );
+        tag.copy_from_slice(&mac.tag());
         message
     }
 }
@@ -94,7 +99,6 @@ impl Cipher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::HEADER_LEN;
 
     // Catches swapped subkeys even without the `hazmat` reference vectors.
     #[test]
@@ -103,10 +107,14 @@ mod tests {
         let nonce = [9; NONCE_LEN];
         let message = cipher.seal(&nonce, &[0; 100], b"");
 
-        let mut expected = Vec::new();
-        keystream::apply(&cipher.subkeys.encryption, &nonce, &[0; 100], |chunk| {
-            expected.extend_from_slice(chunk);
-        });
+        let mut expected = [0; 100];
+        keystream::apply(
+            &cipher.subkeys.encryption,
+            &nonce,
+            &[0; 100],
+            &mut expected,
+            |_| {},
+        );
         assert_eq!(message[HEADER_LEN..HEADER_LEN + 100], expected);
     }
 }
